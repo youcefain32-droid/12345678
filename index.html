@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة الإيقاع السريع</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0f0c1b;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        h2 {
+            text-shadow: 0 0 10px #ff007f;
+            margin-bottom: 5px;
+        }
+
+        p {
+            color: #ccc;
+            margin-top: 0;
+            font-size: 0.9rem;
+        }
+
+        #game-container {
+            position: relative;
+            width: 90vw;
+            max-width: 600px;
+            height: 400px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid #331a5e;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(255, 0, 127, 0.2);
+            overflow: hidden;
+            cursor: none; /* إخفاء مؤشر الماوس العادي داخل اللعبة */
+        }
+
+        /* اللاعب (الدائرة السوداء) */
+        #player {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background-color: #000;
+            border: 2px solid #ff007f;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            box-shadow: 0 0 10px #ff007f;
+            transition: width 0.1s, height 0.1s;
+        }
+
+        /* المربعات التي تظهر */
+        .target {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #00f0ff, #0072ff);
+            border-radius: 8px;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.6);
+            transform: translate(-50%, -50%) scale(1);
+            animation: spawn 0.2s ease-out;
+            transition: transform 0.1s;
+        }
+
+        @keyframes spawn {
+            0% { transform: translate(-50%, -50%) scale(0); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        /* واجهة اللوحة والنتائج */
+        #ui-bar {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 30px;
+            border: 1px solid #331a5e;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: #8a8a8a;
+            text-transform: uppercase;
+        }
+
+        .stat-val {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #00f0ff;
+        }
+
+        /* شاشة البدء / النهاية */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 12, 27, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            border-radius: 13px;
+        }
+
+        button {
+            background: linear-gradient(45deg, #ff007f, #7f00ff);
+            border: none;
+            color: white;
+            padding: 12px 35px;
+            font-size: 1.1rem;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.4);
+            transition: 0.2s ease;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(255, 0, 127, 0.8);
+        }
+    </style>
+</head>
+<body>
+
+    <div>
+        <h2>لعبة الإيقاع السريع</h2>
+        <p>حرك الدائرة السوداء بسرعة فائقة لكي تلمس المربعات قبل أن تختفي!</p>
+    </div>
+
+    <div id="game-container">
+        <div id="player"></div>
+        
+        <div id="overlay">
+            <h3 id="overlay-title">جاهز للتحدي؟</h3>
+            <button id="start-btn">ابدأ اللعبة</button>
+        </div>
+    </div>
+
+    <div id="ui-bar">
+        <div class="stat-box">
+            <div class="stat-label">الدقة</div>
+            <div id="accuracy-val" class="stat-val">100.00%</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">الأخطاء</div>
+            <div id="misses-val" class="stat-val">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">النقاط</div>
+            <div id="score-val" class="stat-val">0/0</div>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const player = document.getElementById('player');
+        const startBtn = document.getElementById('start-btn');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        
+        const accuracyVal = document.getElementById('accuracy-val');
+        const missesVal = document.getElementById('misses-val');
+        const scoreVal = document.getElementById('score-val');
+
+        let gameActive = false;
+        let score = 0;
+        let totalSpawned = 0;
+        let misses = 0;
+        let gameInterval;
+        let activeTargets = [];
+        let spawnRate = 1000; // سرعة ظهور المربعات بالملي ثانية (تقل تدريجياً لزيادة الصعوبة)
+
+        // تتبع حركة الفأرة لتحريك الدائرة السوداء
+        container.addEventListener('mousemove', (e) => {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            player.style.left = `${x}px`;
+            player.style.top = `${y}px`;
+
+            if (gameActive) {
+                checkCollision(x, y);
+            }
+        });
+
+        // تشغيل اللعبة
+        startBtn.addEventListener('click', startGame);
+
+        function startGame() {
+            // تصفير القيم
+            score = 0;
+            totalSpawned = 0;
+            misses = 0;
+            spawnRate = 1000;
+            activeTargets.forEach(t => t.remove());
+            activeTargets = [];
+            
+            updateUI();
+            
+            overlay.style.display = 'none';
+            gameActive = true;
+
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (!gameActive) return;
+
+            spawnTarget();
+
+            // زيادة الصعوبة تدريجياً عبر تسريع ظهور المربعات
+            if (spawnRate > 400) {
+                spawnRate -= 15;
+            }
+
+            gameInterval = setTimeout(gameLoop, spawnRate);
+        }
+
+        function spawnTarget() {
+            const target = document.createElement('div');
+            target.classList.add('target');
+            
+            // تحديد مكان عشوائي للمربع داخل الحاوية
+            const size = 40;
+            const x = Math.random() * (container.clientWidth - size) + size/2;
+            const y = Math.random() * (container.clientHeight - size) + size/2;
+            
+            target.style.left = `${x}px`;
+            target.style.top = `${y}px`;
+            
+            container.appendChild(target);
+            activeTargets.push(target);
+            totalSpawned++;
+            updateUI();
+
+            // المربع يختفي بعد فترة زمنية محددة إن لم يلمسه اللاعب
+            const targetLife = setTimeout(() => {
+                if (activeTargets.includes(target)) {
+                    // إزالة المربع واحتسابه كخطأ (Miss)
+                    target.remove();
+                    activeTargets = activeTargets.filter(t => t !== target);
+                    misses++;
+                    updateUI();
+                    checkGameOver();
+                }
+            }, 1200); // 1.2 ثانية للاستجابة
+            
+            target.dataset.timeoutId = targetLife;
+        }
+
+        // فحص ملامسة الدائرة السوداء للمربعات
+        function checkCollision(px, py) {
+            activeTargets.forEach((target) => {
+                const tx = parseFloat(target.style.left);
+                const ty = parseFloat(target.style.top);
+                
+                // حساب المسافة بين مركز اللاعب والمربع
+                const dist = Math.hypot(px - tx, py - ty);
+                
+                // إذا لمس اللاعب المربع (المسافة أصغر من مجموع نصف قطريهما تقريباً)
+                if (dist < 35) {
+                    clearTimeout(target.dataset.timeoutId);
+                    target.style.transform = 'translate(-50%, -50%) scale(0)';
+                    setTimeout(() => target.remove(), 100);
+                    
+                    activeTargets = activeTargets.filter(t => t !== target);
+                    score++;
+                    updateUI();
+                }
+            });
+        }
+
+        function updateUI() {
+            scoreVal.textContent = `${score}/${totalSpawned}`;
+            missesVal.textContent = misses;
+            
+            let accuracy = 100;
+            if (totalSpawned > 0) {
+                accuracy = (score / totalSpawned) * 100;
+            }
+            accuracyVal.textContent = `${accuracy.toFixed(2)}%`;
+        }
+
+        function checkGameOver() {
+            // تنتهي اللعبة إذا تجاوزت الأخطاء 5
+            if (misses >= 5) {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            gameActive = false;
+            clearTimeout(gameInterval);
+            overlayTitle.textContent = `انتهت اللعبة! نقاطك: ${score}`;
+            startBtn.textContent = 'إعادة المحاولة';
+            overlay.style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
